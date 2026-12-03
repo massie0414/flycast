@@ -3194,15 +3194,15 @@ msgid "Live - registers sampled every vblank."
 msgstr ""
 
 #: core/ui/framebuffer_window.cpp
-msgid "Displayed frame (VRAM)"
+msgid "Front and back buffers"
 msgstr ""
 
 #: core/ui/framebuffer_window.cpp
-msgid "No image: the display is disabled."
+msgid "No image"
 msgstr ""
 
 #: core/ui/framebuffer_window.cpp
-msgid "%d x %d pixels, decoded about 10 times per second"
+msgid "No second buffer rendered"
 msgstr ""
 
 #: core/ui/framebuffer_window.cpp
@@ -3406,5 +3406,21 @@ msgid "Field 2"
 msgstr ""
 
 #: core/ui/framebuffer_window.cpp
-msgid "Registers are read from the PowerVR2 at each vblank. The preview is decoded from emulated VRAM: unless frame buffer emulation is enabled, rendered 3D frames are not written back to VRAM, so the preview may be black or stale while the game window shows the picture."
+msgid "Registers are read from the PowerVR2 at each vblank. Buffer pictures refresh about 10 times per second: rendered frames come from the renderer's output for each frame buffer address, other frames (frame buffer emulation, CPU-drawn screens) are decoded from emulated VRAM."
+msgstr ""
+
+#: core/ui/framebuffer_window.cpp
+msgid "Front (displayed)"
+msgstr ""
+
+#: core/ui/framebuffer_window.cpp
+msgid "Back (rendering)"
+msgstr ""
+
+#: core/ui/framebuffer_window.cpp
+msgid "renderer output"
+msgstr ""
+
+#: core/ui/framebuffer_window.cpp
+msgid "VRAM"
 msgstr ""

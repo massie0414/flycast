@@ -32,7 +32,8 @@ std::atomic<bool> stopping{}, closed{}, finished{true};
 // native window thread starts.
 enum Text
 {
-	Title, Waiting, Paused, Live, DisplayedFrame, NoImage, ImageInfo,
+	Title, Waiting, Paused, Live, DisplayedFrame, NoImage, NoBackBuffer, FrontBuffer, BackBuffer,
+	SourceRenderer, SourceVram,
 	ReadSection, Output, ReadAddress, PixelFormat, Size, Modulus, LineDoubling, Concat,
 	ChromaThreshold, StripBuffer,
 	WriteSection, WriteAddress, PackMode, Dithering, LineStride, ClipX, ClipY, Scaler,
@@ -51,9 +52,13 @@ constexpr std::array<const char *, TextCount> englishText{
 	"Waiting for the emulator...",
 	"Paused - showing the last captured state.",
 	"Live - registers sampled every vblank.",
-	"Displayed frame (VRAM)",
-	"No image: the display is disabled.",
-	"%d x %d pixels, decoded about 10 times per second",
+	"Front and back buffers",
+	"No image",
+	"No second buffer rendered",
+	"Front (displayed)",
+	"Back (rendering)",
+	"renderer output",
+	"VRAM",
 	"Display (read)",
 	"Display output",
 	"Read address",
@@ -105,9 +110,9 @@ constexpr std::array<const char *, TextCount> englishText{
 	"horizontal 1/2",
 	"Field 1",
 	"Field 2",
-	"Registers are read from the PowerVR2 at each vblank. The preview is decoded from emulated VRAM: "
-	"unless frame buffer emulation is enabled, rendered 3D frames are not written back to VRAM, "
-	"so the preview may be black or stale while the game window shows the picture.",
+	"Registers are read from the PowerVR2 at each vblank. Buffer pictures refresh about 10 times per second: "
+	"rendered frames come from the renderer's output for each frame buffer address, other frames "
+	"(frame buffer emulation, CPU-drawn screens) are decoded from emulated VRAM.",
 };
 
 using Labels = std::array<std::wstring, TextCount>;
@@ -257,8 +262,6 @@ struct View
 
 		heading(DisplayedFrame);
 		rows.push_back({ RowType::Image, {}, {} });
-		if (!snapshot.image.empty())
-			text(format(tr(ImageInfo), snapshot.imageWidth, snapshot.imageHeight));
 
 		heading(ReadSection);
 		pair(Output, rctrl.fb_enable ? tr(Enabled) : tr(Disabled));
@@ -401,46 +404,88 @@ struct View
 				break;
 			}
 			case RowType::Image:
-			{
-				const int boxWidth = std::min(right - padding, px(480));
-				const int boxHeight = boxWidth * 3 / 4;
-				if (draw)
-					drawImage(dc, padding, y - scroll, boxWidth, boxHeight);
-				y += boxHeight + px(6);
+				y += drawBuffers(dc, draw, padding, right, y);
 				break;
-			}
 			}
 		}
 		SelectObject(dc, oldFont);
 		return y + padding;
 	}
 
-	void drawImage(HDC dc, int x, int y, int w, int h)
+	// Front and back buffers side by side; returns the height used.
+	int drawBuffers(HDC dc, bool draw, int left, int right, int y)
+	{
+		using namespace framebufferState;
+		const int gap = px(12);
+		const int columnWidth = std::min((right - left - gap) / 2, px(400));
+		const int lineHeight = px(20);
+		const int boxHeight = columnWidth * 3 / 4;
+		if (draw)
+		{
+			static const COLORREF accents[BufferCount] { RGB(40, 160, 105), RGB(210, 140, 25) };
+			for (int i = 0; i < BufferCount; i++)
+			{
+				const BufferImage& buffer = snapshot.buffers[i];
+				const int x = left + i * (columnWidth + gap);
+				const int top = y - scroll;
+				SelectObject(dc, boldFont);
+				SetTextColor(dc, accents[i]);
+				RECT caption{ x, top, x + columnWidth, top + lineHeight };
+				DrawTextW(dc, tr(i == Front ? FrontBuffer : BackBuffer).c_str(), -1, &caption,
+						DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+				SelectObject(dc, font);
+				SetTextColor(dc, GetSysColor(COLOR_GRAYTEXT));
+				std::wstring details;
+				if (buffer.addr != 0)
+				{
+					details = hex(buffer.addr);
+					if (buffer.source != ImageSource::None && !buffer.pixels.empty())
+						details += format(L"  %ls  %d x %d",
+								tr(buffer.source == ImageSource::Renderer ? SourceRenderer : SourceVram).c_str(),
+								buffer.width, buffer.height);
+				}
+				RECT detailRect{ x, top + lineHeight, x + columnWidth, top + 2 * lineHeight };
+				DrawTextW(dc, details.c_str(), -1, &detailRect, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+				SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+				const int boxTop = top + 2 * lineHeight + px(2);
+				drawImage(dc, buffer, x, boxTop, columnWidth, boxHeight,
+						buffer.addr == 0 && i == Back ? tr(NoBackBuffer) : tr(NoImage), accents[i]);
+			}
+		}
+		return 2 * lineHeight + px(2) + boxHeight + px(8);
+	}
+
+	void drawImage(HDC dc, const framebufferState::BufferImage& image, int x, int y, int w, int h,
+			const std::wstring& emptyText, COLORREF accent)
 	{
 		RECT box{ x, y, x + w, y + h };
-		if (snapshot.image.empty() || snapshot.imageWidth <= 0 || snapshot.imageHeight <= 0)
+		if (image.pixels.empty() || image.width <= 0 || image.height <= 0)
 		{
 			FillRect(dc, &box, GetSysColorBrush(COLOR_BTNFACE));
 			SelectObject(dc, font);
 			SetTextColor(dc, GetSysColor(COLOR_GRAYTEXT));
-			DrawTextW(dc, tr(NoImage).c_str(), -1, &box, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+			DrawTextW(dc, emptyText.c_str(), -1, &box, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 			SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
 		}
 		else
 		{
 			BITMAPINFO info{};
 			info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-			info.bmiHeader.biWidth = snapshot.imageWidth;
-			info.bmiHeader.biHeight = -snapshot.imageHeight;	// top-down
+			info.bmiHeader.biWidth = image.width;
+			info.bmiHeader.biHeight = -image.height;	// top-down
 			info.bmiHeader.biPlanes = 1;
 			info.bmiHeader.biBitCount = 32;
 			info.bmiHeader.biCompression = BI_RGB;
 			SetStretchBltMode(dc, HALFTONE);
 			SetBrushOrgEx(dc, 0, 0, nullptr);
-			StretchDIBits(dc, x, y, w, h, 0, 0, snapshot.imageWidth, snapshot.imageHeight,
-					snapshot.image.data(), &info, DIB_RGB_COLORS, SRCCOPY);
+			StretchDIBits(dc, x, y, w, h, 0, 0, image.width, image.height,
+					image.pixels.data(), &info, DIB_RGB_COLORS, SRCCOPY);
 		}
-		FrameRect(dc, &box, GetSysColorBrush(COLOR_BTNSHADOW));
+		HBRUSH border = CreateSolidBrush(accent);
+		FrameRect(dc, &box, border);
+		RECT inner{ box.left + 1, box.top + 1, box.right - 1, box.bottom - 1 };
+		FrameRect(dc, &inner, border);
+		DeleteObject(border);
 	}
 
 	void updateScroll()
@@ -602,7 +647,7 @@ void run(Labels labels)
 	View view;
 	view.labels = std::move(labels);
 	HWND window = CreateWindowExW(WS_EX_APPWINDOW, windowClass, view.labels[Title].c_str(),
-			WS_OVERLAPPEDWINDOW | WS_VSCROLL, CW_USEDEFAULT, CW_USEDEFAULT, 560, 820,
+			WS_OVERLAPPEDWINDOW | WS_VSCROLL, CW_USEDEFAULT, CW_USEDEFAULT, 760, 860,
 			nullptr, nullptr, wc.hInstance, &view);
 	fbWindow = window;
 	if (window)

@@ -266,6 +266,9 @@ private:
 			}
 		}
 
+		if (!taContext->rend.isRTT)
+			// Only the renderer's own output can be read back for the panel.
+			presentableAddr = config::EmulateFramebuffer ? 0 : (taContext->rend.fb_W_SOF1 | 0x80000000u);
 		if (!renderToScreen)
 			renderEnd.Set();
 		else if (config::DelayFrameSwapping && fb_w_cur == FB_R_SOF1)
@@ -294,6 +297,7 @@ private:
 		retro_resize_renderer(w, h, getDCFramebufferAspectRatio());
 #endif
 		renderer->RenderFramebuffer(config);
+		presentableAddr = 0;
 	}
 
 	void present()
@@ -303,6 +307,8 @@ private:
 		if (renderer->Present())
 		{
 			presented = true;
+			if (presentableAddr != 0)
+				framebufferState::onPresent(renderer, presentableAddr & ~0x80000000u);
 			if (!config::ThreadedRendering && !config::VblankPacing && !ggpo::active())
 				emu.getSh4Executor()->Stop();
 #ifdef LIBRETRO
@@ -312,6 +318,9 @@ private:
 	}
 
 	std::mutex mutex;
+	// Frame buffer address (bit 31 set) of the last TA render whose output the
+	// renderer presents, for the frame buffer panel. 0: not available.
+	u32 presentableAddr = 0;
 	cResetEvent enqueueEvent;
 	cResetEvent dequeueEvent;
 	std::deque<Message> queue;

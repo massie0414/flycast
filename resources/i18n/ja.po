@@ -3209,14 +3209,14 @@ msgstr "一時停止中：最後に取得した状態を表示しています。
 msgid "Live - registers sampled every vblank."
 msgstr "リアルタイム：VBlank ごとにレジスタを取得しています。"
 
-msgid "Displayed frame (VRAM)"
-msgstr "表示中のフレーム（VRAM）"
+msgid "Front and back buffers"
+msgstr "フロント／バックバッファ"
 
-msgid "No image: the display is disabled."
-msgstr "画像なし：表示出力が無効です。"
+msgid "No image"
+msgstr "画像なし"
 
-msgid "%d x %d pixels, decoded about 10 times per second"
-msgstr "%d x %d ピクセル（毎秒約10回デコード）"
+msgid "No second buffer rendered"
+msgstr "2枚目のバッファへの描画なし"
 
 msgid "Display (read)"
 msgstr "表示（読み出し）"
@@ -3368,5 +3368,17 @@ msgstr "フィールド 1"
 msgid "Field 2"
 msgstr "フィールド 2"
 
-msgid "Registers are read from the PowerVR2 at each vblank. The preview is decoded from emulated VRAM: unless frame buffer emulation is enabled, rendered 3D frames are not written back to VRAM, so the preview may be black or stale while the game window shows the picture."
-msgstr "レジスタ値は VBlank ごとに PowerVR2 から読み取っています。プレビューはエミュレートされた VRAM からデコードしたものです。フレームバッファエミュレーションが無効の場合、3D の描画結果は VRAM に書き戻されないため、ゲーム画面に映像が出ていてもプレビューは黒いままか古い内容になることがあります。"
+msgid "Registers are read from the PowerVR2 at each vblank. Buffer pictures refresh about 10 times per second: rendered frames come from the renderer's output for each frame buffer address, other frames (frame buffer emulation, CPU-drawn screens) are decoded from emulated VRAM."
+msgstr "レジスタ値は VBlank ごとに PowerVR2 から読み取っています。バッファの画像は毎秒約10回更新します。3D の描画結果は描画先アドレスごとにレンダラーの出力から取得し、それ以外（フレームバッファエミュレーション時や CPU が描いた画面）はエミュレートされた VRAM からデコードします。"
+
+msgid "Front (displayed)"
+msgstr "フロント（表示中）"
+
+msgid "Back (rendering)"
+msgstr "バック（描画中）"
+
+msgid "renderer output"
+msgstr "レンダラー出力"
+
+msgid "VRAM"
+msgstr "VRAM"
